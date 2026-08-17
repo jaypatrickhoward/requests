@@ -876,10 +876,10 @@ def get_environ_proxies(url: str, no_proxy: str | None = None) -> dict[str, str]
 
     :rtype: dict
     """
-    if should_bypass_proxies(url, no_proxy=no_proxy):
+    proxies = getproxies()
+    if proxies and should_bypass_proxies(url, no_proxy=no_proxy):
         return {}
-    else:
-        return getproxies()
+    return proxies
 
 
 def select_proxy(url: str, proxies: dict[str, str] | None) -> str | None:
@@ -930,7 +930,7 @@ def resolve_proxies(
     new_proxies = proxies.copy()
 
     if trust_env and not should_bypass_proxies(url, no_proxy=no_proxy):
-        environ_proxies = get_environ_proxies(url, no_proxy=no_proxy)
+        environ_proxies = getproxies()
 
         proxy = environ_proxies.get(scheme, environ_proxies.get("all"))
 

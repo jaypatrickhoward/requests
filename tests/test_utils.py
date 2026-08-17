@@ -12,6 +12,7 @@ import pytest
 from requests import compat
 from requests._internal_utils import unicode_is_ascii
 from requests.cookies import RequestsCookieJar
+from requests.models import PreparedRequest
 from requests.structures import CaseInsensitiveDict
 from requests.utils import (
     _parse_content_type_header,
@@ -33,6 +34,7 @@ from requests.utils import (
     parse_header_links,
     prepend_scheme_if_needed,
     requote_uri,
+    resolve_proxies,
     select_proxy,
     set_environ,
     should_bypass_proxies,
@@ -280,6 +282,34 @@ class TestGetEnvironProxies:
         monkeypatch.setenv("http_proxy", "http://proxy.example.com:3128/")
         no_proxy = "192.168.1.1,requests.com"
         assert get_environ_proxies(url, no_proxy=no_proxy) != {}
+
+
+def test_get_environ_proxies_skips_bypass_check_without_proxies(monkeypatch):
+    """With no proxy configured there is nothing to bypass, so the bypass
+    check should be skipped entirely.
+    """
+    should_bypass = mock.Mock()
+    monkeypatch.setattr("requests.utils.getproxies", lambda: {})
+    monkeypatch.setattr("requests.utils.should_bypass_proxies", should_bypass)
+
+    assert get_environ_proxies("http://example.com/", no_proxy=None) == {}
+    should_bypass.assert_not_called()
+
+
+def test_resolve_proxies_checks_bypass_only_once(monkeypatch):
+    """resolve_proxies should not repeat the bypass check that
+    get_environ_proxies would otherwise perform.
+    """
+    environ_proxies = {"http": "http://proxy.example.com:3128/"}
+    should_bypass = mock.Mock(return_value=False)
+    monkeypatch.setattr("requests.utils.getproxies", lambda: environ_proxies)
+    monkeypatch.setattr("requests.utils.should_bypass_proxies", should_bypass)
+
+    request = PreparedRequest()
+    request.prepare(method="GET", url="http://example.com/")
+
+    assert resolve_proxies(request, {}, trust_env=True) == environ_proxies
+    assert should_bypass.call_count == 1
 
 
 class TestIsIPv4Address:
